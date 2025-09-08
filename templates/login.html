@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - DropZone</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <!-- Container para notificações flutuantes (ex: sucesso no registro) -->
+    <div class="notification-container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="notification {{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+    </div>
+
+    <div class="container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <i class="ph-fill ph-key"></i>
+                <h1>DropZone - Login</h1>
+                <p>Entre na sua conta para acessar seus arquivos</p>
+            </div>
+
+            <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="username">Nome de Usuário</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Senha</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Entrar</button>
+            </form>
+
+            <div class="auth-footer">
+                <p>Não tem uma conta? <a href="{{ url_for('register') }}">Registre-se</a></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para exibir erros de validação -->
+    <div id="alert-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2 id="alert-modal-title" class="modal-header">Erro de Login</h2>
+            <p id="alert-modal-body" class="modal-body"></p>
+            <div class="modal-footer">
+                <button id="alert-modal-close" class="btn btn-primary">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const modal = document.getElementById('alert-modal');
+            const modalBody = document.getElementById('alert-modal-body');
+            const closeModalBtn = document.getElementById('alert-modal-close');
+
+            function showAlert(message) {
+                modalBody.textContent = message;
+                modal.classList.add('show');
+            }
+
+            function hideModal() {
+                modal.classList.remove('show');
+            }
+
+            closeModalBtn.addEventListener('click', hideModal);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    hideModal();
+                }
+            });
+
+            // Animação para as notificações flash que vêm do backend
+            document.querySelectorAll('.notification-container .notification').forEach(notification => {
+                setTimeout(() => notification.classList.add('show'), 100);
+                setTimeout(() => {
+                    notification.classList.remove('show');
+                    setTimeout(() => notification.remove(), 400);
+                }, 4000);
+            });
+
+            {% if error %}
+            showAlert('{{ error }}');
+            {% endif %}
+        });
+    </script>
+</body>
+</html>

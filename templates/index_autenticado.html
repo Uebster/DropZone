@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>DropZone - Meus Arquivos</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --card-color: #2c2c2c;
+            --border-color: #444;
+            --text-color: #e0e0e0;
+            --text-muted-color: #888;
+            --primary-color: #2de8a4;
+            --bg-gradient-end: #232325;
+            --bg-secondary: #333336;
+            --bg-tertiary: #3a3a3e;
+            --btn-bg-secondary: #3a3a3a;
+            --btn-secondary-bg: #4f4f4f;
+            --btn-secondary-hover-bg: #666;
+            --btn-primary-text: #111;
+            --btn-secondary-text: var(--text-color);
+            --primary-hover-color: #28c791;
+            --danger-color: #e74c3c;
+            --success-color: #2ecc71;
+            --info-color: #3498db;
+            --font-family: 'Inter', sans-serif;
+        }
+
+        body.light-theme {
+            --bg-color: #f4f4f9;
+            --card-color: #ffffff;
+            --border-color: #e0e0e0;
+            --text-color: #1a1a1a;
+            --text-muted-color: #6c757d;
+            --bg-gradient-end: #e9ebee;
+            --bg-secondary: #f8f9fa;
+            --bg-tertiary: #f1f3f5;
+            --btn-bg-secondary: #e9ecef;
+            --btn-secondary-bg: #e9ecef;
+            --btn-secondary-hover-bg: #dee2e6;
+            --btn-primary-text: #ffffffff;
+            --btn-secondary-text: #000000ff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background: linear-gradient(135deg, var(--bg-color) 0%, var(--bg-gradient-end) 100%);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+
+        /* --- Layouts de Página (Auth, Admin, QR) --- */
+        .container, .admin-container, .qr-container {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: calc(100vh - 4rem);
+        }
+
+        .auth-card, .admin-card, .qr-card {
+            background-color: var(--card-color);
+            padding: 2.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 450px;
+        }
+
+        .auth-header, .admin-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .auth-header .ph-fill, .admin-header .ph-fill, .qr-card .ph-fill {
+            font-size: 3rem;
+            color: var(--primary-color);
+            margin-bottom: 0.5rem;
+        }
+
+        .auth-header h1, .admin-header h1, .qr-card h1 {
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .auth-header p, .admin-header p, .qr-card p {
+            color: var(--text-muted-color);
+        }
+
+        .form-section {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+            font-size: 0.9rem;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 0.8rem 1rem;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-color);
+            font-size: 1rem;
+            font-family: var(--font-family);
+            transition: border-color 0.2s, box-shadow 0.2s;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(45, 232, 164, 0.2);
+        }
+
+        .auth-footer {
+            text-align: center;
+            margin-top: 1.5rem;
+        }
+
+        .auth-footer a {
+            color: var(--primary-color);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .auth-footer a:hover {
+            text-decoration: underline;
+        }
+
+        .qr-card {
+            text-align: center;
+        }
+
+        .qr-card img {
+            border-radius: 8px;
+            border: 4px solid var(--bg-color);
+            background-color: white;
+            margin-top: 1rem;
+        }
+
+        /* --- Estilos da Página Principal (index_autenticado) --- */
+        .main-container {
+            width: 100%;
+            max-width: 900px;
+            background-color: var(--card-color);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            padding: 2rem;
+            margin: 0 auto;
+        }
+
+        .user-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .user-info {
+            font-size: 1.1rem;
+            color: var(--text-muted-color);
+        }
+
+        .user-info strong {
+            color: var(--primary-color);
+            font-weight: 700;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 0.75rem;
+        }
+
+        .header-btn {
+            background-color: var(--btn-bg-secondary);
+            color: var(--text-color);
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            cursor: pointer;
+            font-size: 1.4rem;
+            text-decoration: none;
+        }
+
+        .header-btn:hover {
+            border: 2px solid var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: 0 0 15px #00ff00, 0 0 25px rgba(0, 255, 0, 0.6);
+        }
+
+        .logout-btn {
+            background-color: var(--btn-bg-secondary);
+            color: var(--danger-color);
+        }
+
+        .logout-btn:hover {
+            border: 2px solid var(--danger-color);
+            box-shadow: 0 0 15px red, 0 0 25px rgba(255, 0, 0, 0.6);
+        }
+
+        .admin-btn {
+            background-color: var(--btn-bg-secondary);
+            color: var(--primary-color);
+        }
+
+        .admin-btn:hover {
+            border: 2px solid var(--primary-color);
+            box-shadow: 0 0 15px #00ff00, 0 0 25px rgba(0, 255, 0, 0.6);
+        }
+
+        .app-header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+        }
+
+        .app-header i {
+            font-size: 3.5rem;
+            margin-bottom: 0.75rem;
+            background: linear-gradient(135deg, var(--primary-color) 0%, #25c895 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .app-header h1 {
+            margin: 0;
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            background: linear-gradient(to right, #e0e0e0 0%, var(--primary-color) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .upload-section {
+            border: 2px dashed var(--border-color);
+            border-radius: 16px;
+            padding: 2.5rem 2rem;
+            margin-bottom: 2.5rem;
+            text-align: center;
+            transition: all 0.3s ease;
+            background-color: rgba(45, 232, 164, 0.03);
+        }
+
+        .upload-section:hover {
+            border: 2px dashed var(--primary-hover-color);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(45, 232, 164, 0.3);
+        }
+
+        .upload-section.dragover {
+            border-color: var(--primary-color);
+            background-color: rgba(45, 232, 164, 0.1);
+            transform: scale(1.01);
+            box-shadow: 0 0 0 3px rgba(45, 232, 164, 0.2);
+        }
+
+        .upload-section p {
+            margin: 0 0 1rem 0;
+            color: var(--text-muted-color);
+            font-size: 1.1rem;
+        }
+
+        .upload-instruction {
+            font-size: 0.9rem;
+            margin: 0 0 1.5rem 0;
+            color: var(--primary-color);
+            font-style: italic;
+        }
+
+        .upload-buttons {
+            display: flex;
+            margin: 0.5rem;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 1rem;
+        }
+
+        .upload-btn {
+            background-color: var(--primary-color);
+            color: var(--btn-primary-text);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: all 0.2s ease;
+            font-size: 1rem;
+        }
+
+        .upload-btn:hover {
+            background-color: var(--primary-hover-color);
+            transform: translateY(-2px);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.6);
+        }
+
+        /* --- ESTILOS DO SPINNER DE CARREGAMENTO --- */
+        .browser-container {
+            position: relative; /* Necessário para o posicionamento do overlay */
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(44, 44, 44, 0.7);
+            z-index: 10;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 12px;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #666;
+            border-top-color: var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .browser-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .browser-header h2 {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin: 0;
+            color: var(--text-color);
+        }
+
+        .breadcrumb {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+            font-size: 0.95rem;
+        }
+
+        .breadcrumb a.drop-target {
+            background-color: rgba(45, 232, 164, 0.2);
+            border: 1px dashed var(--primary-color);
+            border-radius: 4px;
+            padding: 2px 4px;
+        }
+
+        .breadcrumb a {
+            color: var(--primary-color);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+
+        .breadcrumb a:hover {
+            color: var(--primary-hover-color);
+            text-decoration: underline;
+        }
+
+        .breadcrumb span {
+            color: var(--text-muted-color);
+        }
+
+        .file-list {
+            list-style: none;
+            max-height: 400px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+
+        .file-list::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .file-list::-webkit-scrollbar-track {
+            background: #2a2a2a;
+            border-radius: 4px;
+        }
+
+        .file-list::-webkit-scrollbar-thumb {
+            background: var(--primary-color);
+            border-radius: 4px;
+        }
+
+        .file-item {
+            display: flex;
+            align-items: center;
+            padding: 1rem;
+            border-radius: 10px;
+            margin-bottom: 0.5rem;
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            transition: all 0.2s ease;
+        }
+
+        .file-item.selected {
+            background-color: rgba(45, 232, 164, 0.15);
+            border-color: var(--primary-color);
+            transform: translateX(0); /* Remove o hover transform quando selecionado */
+        }
+
+        .file-item:hover {
+            background-color: var(--bg-tertiary);
+            transform: translateX(5px);
+        }
+
+        .file-icon {
+            font-size: 1.8rem;
+            margin-right: 1rem;
+            color: var(--primary-color);
+            flex-shrink: 0;
+        }
+
+        .file-details {
+            flex-grow: 1;
+            min-width: 0;
+        }
+
+        .file-name {
+            font-weight: 500;
+            color: var(--text-color);
+            text-decoration: none;
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* --- ESTILO DO CHECKBOX CUSTOMIZADO --- */
+        .file-checkbox {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--border-color);
+            border-radius: 6px;
+            cursor: pointer;
+            margin-right: 1rem;
+            flex-shrink: 0;
+            position: relative;
+            transition: all 0.2s ease;
+            outline: none;
+        }
+
+        .file-checkbox:hover {
+            border-color: var(--primary-color);
+        }
+
+        .file-checkbox:checked {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 10px rgba(45, 232, 164, 0.5);
+        }
+
+        .file-checkbox:checked::after {
+            content: '';
+            position: absolute;
+            left: 5px;
+            top: 1px;
+            width: 6px;
+            height: 12px;
+            border: solid var(--bg-color);
+            border-width: 0 3px 3px 0;
+            transform: rotate(45deg);
+        }
+
+        .file-name:hover {
+            color: var(--primary-color);
+        }
+
+        .file-actions {
+            display: flex;
+            gap: 0.5rem;
+            flex-shrink: 0;
+        }
+
+        .file-action-btn {
+            background: transparent;
+            border: 1px solid #555;
+            color: var(--text-muted-color);
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 1.2rem;
+        }
+
+        .file-action-btn:hover {
+            background-color: var(--primary-color);
+            color: var(--btn-primary-text);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 15px #00ff00, 0 0 25px rgba(0, 255, 0, 0.6);
+        }
+
+        .delete-btn:hover {
+            background-color: var(--danger-color);
+            color: white;
+            border-color: var(--danger-color);
+            box-shadow: 0 0 15px red, 0 0 25px rgba(255, 0, 0, 0.6);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem 2rem;
+            color: var(--text-muted-color);
+        }
+
+        .empty-state i {
+            font-size: 3.5rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        .empty-state p {
+            font-size: 1.1rem;
+            margin: 0;
+        }
+
+        .progress-bar {
+            height: 4px;
+            background-color: var(--primary-color);
+            width: 0;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 10000;
+            transition: width 0.3s ease;
+        }
+
+        /* Estilos para os modais */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 3000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+
+        .modal-overlay.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal-content {
+            background-color: var(--card-color);
+            padding: 2rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            width: 90%;
+            max-width: 400px;
+            transform: scale(0.9);
+            transition: transform 0.3s;
+        }
+
+        .modal-overlay.show .modal-content {
+            transform: scale(1);
+        }
+
+        .modal-header {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            color: var(--primary-color);
+        }
+
+        .modal-body {
+            color: var(--text-muted-color);
+            margin-bottom: 1.5rem;
+        }
+
+        #modal-input {
+            width: 100%;
+            padding: 0.8rem 1rem;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-color);
+            font-size: 1rem;
+            font-family: var(--font-family);
+            transition: border-color 0.2s, box-shadow 0.2s;
+            margin-bottom: 1rem;
+        }
+
+        #modal-input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(45, 232, 164, 0.2);
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: center;
+            gap: 0.75rem;
+        }
+
+        .btn {
+            padding: 0.6rem 1.2rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: var(--btn-primary-text);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-hover-color);
+            box-shadow: 0 0 15px #00ff00, 0 0 25px rgba(0, 255, 0, 0.6);
+        }
+
+        .btn-secondary {
+            background-color: var(--btn-secondary-bg);
+            color: var(--btn-secondary-text);
+        }
+
+        .btn-secondary:hover {
+            background-color: var(--btn-secondary-hover-bg);
+            box-shadow: 0 0 20px #808080, 0 0 30px rgba(128, 128, 128, 0.7);
+        }
+
+        .btn-danger {
+            background-color: var(--danger-color);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background-color: #c0392b;
+            box-shadow: 0 0 15px red, 0 0 25px rgba(255, 0, 0, 0.6);
+        }
+
+        /* Estilo especial para o modal do QR Code */
+        #qr-modal .modal-content {
+            text-align: center;
+            border: 2px solid var(--primary-color);
+        }
+
+        #qr-modal .modal-header {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: var(--primary-color);
+        }
+
+        #qr-code-img {
+            max-width: 100%;
+            border-radius: 8px;
+            margin: 1rem 0;
+            border: 3px solid var(--primary-color);
+            padding: 10px;
+            background: white;
+        }
+
+        /* Estilo para o modal de pós-download */
+        #post-download-modal .modal-content {
+            text-align: center;
+        }
+
+        #post-download-modal .modal-header {
+            color: var(--primary-color);
+            font-size: 1.5rem;
+        }
+
+        #post-download-modal .modal-body {
+            font-size: 1.1rem;
+        }
+
+        #post-download-modal .modal-footer {
+            justify-content: center;
+        }
+
+        .notification-container {
+            position: fixed;
+            top: 1.5rem;
+            right: 1.5rem;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            max-width: 350px;
+        }
+
+        .notification {
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            color: #fff;
+            font-weight: 500;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            opacity: 0;
+            transform: translateX(100%);
+            transition: all 0.4s ease-in-out;
+        }
+
+        .notification.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .notification.danger {
+            background-color: var(--danger-color);
+        }
+
+        .notification.success {
+            background-color: var(--success-color);
+        }
+
+        .notification.info {
+            background-color: var(--info-color);
+        }
+
+        /* Estilo para drag and drop de arquivos entre pastas */
+        .file-item.dragging {
+            opacity: 0.5;
+            border: 2px dashed var(--primary-color);
+        }
+
+        .file-item.drop-target {
+            background-color: rgba(45, 232, 164, 0.2);
+            border: 2px dashed var(--primary-color);
+        }
+
+        /* Estilo para o input de arquivo personalizado */
+        .file-input-wrapper {
+            position: relative;
+            overflow: visible;
+            display: inline-block;
+            width: auto;
+        }
+
+        .file-input-wrapper input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        .modal-content.conflict .modal-header {
+            color: #f39c12; /* Laranja para avisos */
+        }
+
+        .modal-content.conflict .modal-body strong {
+            color: var(--text-color);
+            background-color: rgba(243, 156, 18, 0.2);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+
+        /* --- BARRA DE AÇÕES EM LOTE --- */
+        .batch-actions-bar {
+            position: fixed;
+            bottom: -100px; /* Começa escondido */
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: var(--card-color);
+            padding: 1rem 1.5rem;
+            border-radius: 12px 12px 0 0;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            z-index: 2500;
+            transition: bottom 0.3s ease-in-out;
+        }
+
+        .batch-actions-bar.show {
+            bottom: 0;
+        }
+
+        #selection-count {
+            font-weight: 500;
+            color: var(--text-muted-color);
+        }
+
+        .batch-actions-buttons {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .batch-actions-buttons .btn {
+            width: auto; /* Tamanho automático para os botões */
+            padding: 0.6rem 1.2rem;
+        }
+
+        .gallery-nav-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background-color: rgba(0, 0, 0, 0.5);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 44px;
+            height: 44px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            z-index: 1;
+            display: none; /* Hidden by default */
+            transition: background-color 0.2s;
+            line-height: 44px; /* Center the arrow */
+            text-align: center;
+        }
+
+        .gallery-nav-btn:hover {
+            background-color: rgba(0, 0, 0, 0.8);
+        }
+
+        #preview-content img {
+            animation: fadeIn 0.3s ease-in-out;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .header-actions-right {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .select-all-container {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem;
+            border-radius: 8px;
+            transition: background-color 0.2s;
+            cursor: pointer;
+        }
+
+        .select-all-container:hover {
+            background-color: var(--bg-tertiary);
+        }
+
+        #select-all-checkbox {
+            cursor: pointer;
+        }
+
+        #select-all-checkbox:indeterminate {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 10px rgba(45, 232, 164, 0.5);
+        }
+
+        /* Desenha a linha do estado indeterminado */
+        #select-all-checkbox:indeterminate::after {
+            content: '';
+            position: absolute;
+            left: 4px;
+            top: 7px;
+            width: 10px;
+            height: 3px;
+            background-color: var(--bg-color);
+        }
+
+        .select-all-container label {
+            cursor: pointer;
+            font-weight: 500;
+            color: var(--text-muted-color);
+            user-select: none; /* Impede seleção do texto do label */
+        }
+
+        .search-container {
+            display: flex;
+            flex-grow: 1;
+            margin: 0 1.5rem;
+            max-width: 450px;
+        }
+
+        #search-input {
+            width: 100%;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 0.6rem 1rem;
+            border-radius: 10px 0 0 10px;
+            outline: none;
+            font-size: 0.9rem;
+            transition: all 0.2s ease;
+        }
+
+        #search-input:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(45, 232, 164, 0.2);
+        }
+
+        #search-btn {
+            border: 1px solid var(--border-color);
+            border-left: none;
+            background-color: var(--btn-bg-secondary);
+            color: var(--primary-color);
+            padding: 0 1rem;
+            border-radius: 0 10px 10px 0;
+            cursor: pointer;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            transition: background-color 0.2s;
+        }
+
+        #search-btn:hover {
+            background-color: var(--btn-secondary-bg);
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 1rem;
+            }
+
+            .main-container {
+                padding: 1.5rem;
+            }
+
+            .user-header {
+                flex-direction: column;
+                gap: 1rem;
+                align-items: flex-start;
+            }
+
+            .header-actions {
+                align-self: flex-end;
+            }
+        }
+    </style>
+</head>
+<body>
+<!-- ADICIONAR ESTE BLOCO ABAIXO DO <body> -->
+<input type="file" id="file-input-files" multiple style="display: none;">
+<input type="file" id="file-input-folder" webkitdirectory multiple style="display: none;">
+<input type="file" id="file-input-extract-zip" accept=".zip" style="display: none;">
+<input type="file" id="file-input-compress-folder" webkitdirectory multiple style="display: none;">
+    <div class="progress-bar" id="progress-bar"></div>
+
+    <!-- Notificações -->
+    <div class="notification-container" id="notification-container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="notification {{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+    </div>
+
+<!-- INÍCIO DO BLOCO DE MODAIS UNIFICADO -->
+
+<div id="app-modal" class="modal-overlay">
+    <div class="modal-content">
+        <h2 id="modal-title" class="modal-header"></h2>
+        <p id="modal-body" class="modal-body"></p>
+
+        <!-- Input opcional, será mostrado/escondido via JS -->
+        <input type="text" id="modal-input" style="display: none; margin-top: 1rem;">
+
+        <!-- Os botões serão inseridos dinamicamente aqui -->
+        <div id="modal-footer" class="modal-footer" style="margin-top: 1.5rem;"></div>
+    </div>
+</div>
+
+<div id="preview-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 90vw; max-height: 90vh; display: flex; flex-direction: column; padding: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-shrink: 0;">
+            <h2 id="preview-title" class="modal-header" style="margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%;">Visualização</h2>
+            <span id="gallery-counter" style="color: var(--text-muted-color); font-weight: 500;"></span>
+            <button id="preview-close-btn" class="btn btn-primary" style="padding: 0.5rem 1rem;">Fechar</button>
+        </div>
+        <div class="modal-body" id="preview-content" style="overflow: hidden; flex-grow: 1; display: flex; align-items: center; justify-content: center; position: relative;">
+            <!-- Carousel controls -->
+            <button id="gallery-prev-btn" class="gallery-nav-btn" style="left: 15px;">&lt;</button>
+            <!-- Conteúdo da pré-visualização será inserido aqui -->
+            <button id="gallery-next-btn" class="gallery-nav-btn" style="right: 15px;">&gt;</button>
+        </div>
+    </div>
+</div>
+
+<!-- BARRA DE AÇÕES EM LOTE -->
+<div class="batch-actions-bar" id="batch-actions-bar">
+    <span id="selection-count">0 itens selecionados</span>
+    <div class="batch-actions-buttons">
+        <button class="btn btn-primary" id="batch-download-btn"><i class="ph ph-download-simple"></i> Baixar</button>
+        <button class="btn btn-danger" id="batch-delete-btn"><i class="ph ph-trash"></i> Apagar</button>
+    </div>
+</div>
+
+<!-- Formulário oculto para download em lote -->
+<form id="batch-download-form" action="/api/batch/download" method="post" style="display:none;"></form>
+
+
+<!-- FIM DO BLOCO DE MODAIS UNIFICADO -->
+
+
+    <div class="main-container">
+        <div class="user-header">
+            <div class="user-info">Logado como: <strong id="username-display">Carregando...</strong></div>
+            <div class="header-actions">
+                <!-- Botão de Admin (sempre visível para admin) -->
+                <a href="/admin" class="header-btn admin-btn" title="Painel de Administração" id="admin-btn">
+                    <i class="ph-fill ph-shield-check"></i>
+                </a>
+                <button class="header-btn" id="theme-toggle-btn" title="Mudar Tema">
+                    <i class="ph-fill ph-sun"></i>
+                </button>
+                <button class="header-btn" id="personal-qr-btn" title="Conectar Dispositivo">
+                    <i class="ph-fill ph-qr-code"></i>
+                </button>
+                <button class="header-btn logout-btn" title="Sair" id="logout-btn">
+                    <i class="ph-fill ph-sign-out"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="app-header">
+            <i class="ph-fill ph-rocket-launch"></i>
+            <h1>DropZone</h1>
+        </div>
+
+
+<div id="upload-area" class="upload-section">
+    <p>Arraste e solte arquivos aqui ou use os botões abaixo</p>
+    <div class="upload-buttons">
+        <div class="file-input-wrapper">
+            <button class="upload-btn" onclick="document.getElementById('file-input-files').click()">
+                <i class="ph-fill ph-file"></i> Arquivos
+            </button>
+        </div>
+        <div class="file-input-wrapper">
+            <button class="upload-btn" onclick="document.getElementById('file-input-folder').click()">
+                <i class="ph-fill ph-folder"></i> Pasta (com estrutura)
+            </button>
+        </div>
+        <div class="file-input-wrapper">
+            <button class="upload-btn" onclick="document.getElementById('file-input-extract-zip').click()">
+                <i class="ph-fill ph-file-zip"></i> Extrair .zip
+            </button>
+        </div>
+        <div class="file-input-wrapper">
+            <button class="upload-btn" onclick="document.getElementById('file-input-compress-folder').click()">
+                <i class="ph-fill ph-package"></i> Compactar Pasta
+            </button>
+        </div>
+    </div>
+</div>
+
+        <div class="browser-container">
+            <!-- Spinner de Carregamento -->
+            <div class="loading-overlay" id="loading-spinner" style="display: none;">
+                <div class="spinner"></div>
+            </div>
+
+            <div class="browser-header">
+                <h2 id="browser-title">Meus Arquivos</h2>
+                <div class="search-container">
+                    <input type="search" id="search-input" placeholder="Pesquisar em todos os arquivos...">
+                    <button id="search-btn" title="Pesquisar"><i class="ph-fill ph-magnifying-glass"></i></button>
+                </div>
+                <div class="header-actions-right">
+                    <div class="select-all-container">
+                        <input type="checkbox" id="select-all-checkbox" class="file-checkbox" title="Selecionar/Desselecionar Tudo">
+                        <label for="select-all-checkbox">Tudo</label>
+                    </div>
+                    <button class="header-btn" id="create-folder-btn" title="Criar Nova Pasta">
+                        <i class="ph-fill ph-folder-plus"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="breadcrumb" id="breadcrumb">
+                <!-- Breadcrumbs serão inseridos aqui -->
+            </div>
+
+            <ul class="file-list" id="file-list">
+                <!-- A lista de arquivos será inserida aqui -->
+
+            </ul>
+        </div>
+    </div>
+<script>
+    // =======================================================================
+    // SCRIPT REESTRUTURADO E CORRIGIDO
+    // =======================================================================
+
+    // --- Variáveis Globais e Estado ---
+    let currentPath = '';
+    let selectedItems = new Set();
+    let isFetching = false;
+    let isSearching = false;
+    let galleryItems = [];
+    let galleryCurrentIndex = 0;
+    const socket = io();
+
+    // --- Lógica de Modal Unificado ---
+    const appModal = document.getElementById('app-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalBody = document.getElementById('modal-body');
+    const modalInput = document.getElementById('modal-input');
+    const modalFooter = document.getElementById('modal-footer');
+
+    function showAppModal(config) {
+        const modalContent = appModal.querySelector('.modal-content');
+        modalContent.className = 'modal-content'; // Reseta as classes
+        if (config.type) modalContent.classList.add(config.type);
+
+        modalTitle.textContent = config.title;
+        modalBody.innerHTML = config.body;
+
+        modalInput.style.display = config.input ? 'block' : 'none';
+        if (config.input) {
+            modalInput.placeholder = config.input.placeholder || '';
+            modalInput.value = config.input.value || '';
+        }
+
+        modalFooter.innerHTML = '';
+        if (config.buttons) {
+            config.buttons.forEach(btnConfig => {
+                const button = document.createElement('button');
+                button.textContent = btnConfig.text;
+                button.className = `btn ${btnConfig.class}`;
+                button.addEventListener('click', () => {
+                    const inputValue = config.input ? modalInput.value : null;
+                    if (btnConfig.action) btnConfig.action(inputValue);
+                    if (!btnConfig.preventClose) hideAppModal();
+                });
+                modalFooter.appendChild(button);
+            });
+        }
+
+        appModal.classList.add('show');
+        if (config.input) setTimeout(() => modalInput.focus(), 100);
+    }
+
+    function hideAppModal() {
+        appModal.classList.remove('show');
+    }
+
+    // --- Inicialização e Event Listeners Globais ---
+    document.addEventListener('DOMContentLoaded', function() {
+        initializeEventListeners();
+        initializeUploadArea();
+        initializePreviewModal();
+        initializeSearch();
+        initializeBatchActions();
+        initializeSelectAll();
+        initializeThemeToggle();
+        fetchFiles();
+
+        document.querySelectorAll('.notification-container .notification').forEach(notification => {
+            setTimeout(() => notification.classList.add('show'), 100);
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => notification.remove(), 400);
+            }, 4000);
+        });
+
+        socket.on('refresh_files', (data) => {
+            if (!isSearching && data.path === currentPath) {
+                fetchFiles(currentPath);
+            }
+        });
+    });
+
+    function initializeEventListeners() {
+        appModal.addEventListener('click', (e) => { if (e.target === appModal) hideAppModal(); });
+
+        document.getElementById('logout-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            showAppModal({
+                title: 'Confirmar Saída', body: 'Tem certeza que deseja sair da sua conta?',
+                buttons: [
+                    { text: 'Cancelar', class: 'btn-secondary', action: () => {} },
+                    { text: 'Sair', class: 'btn-danger', action: () => { window.location.href = '/logout'; } }
+                ]
+            });
+        });
+
+        document.getElementById('personal-qr-btn').addEventListener('click', () => {
+            showAppModal({
+                title: 'Login Rápido',
+                body: `<p style="text-align: center;">Escaneie para logar automaticamente.</p><img src="/api/personal_qr_code?t=${new Date().getTime()}" alt="QR Code" style="max-width: 100%; display: block; margin: 1rem auto; border-radius: 8px; border: 3px solid var(--primary-color); padding: 10px; background: white;">`,
+                buttons: [{ text: 'Fechar', class: 'btn-primary', action: () => {} }]
+            });
+        });
+
+        document.getElementById('create-folder-btn').addEventListener('click', () => {
+            showAppModal({
+                title: 'Criar Nova Pasta', body: 'Digite o nome para a nova pasta:',
+                input: { placeholder: 'Nome da pasta' },
+                buttons: [
+                    { text: 'Cancelar', class: 'btn-secondary', action: () => {} },
+                    { text: 'Criar', class: 'btn-primary', action: (name) => { if (name && name.trim()) createFolder(name.trim()); } }
+                ]
+            });
+        });
+    }
+
+    // --- Lógica de Preview ---
+    function initializePreviewModal() {
+        const previewModal = document.getElementById('preview-modal');
+        const prevBtn = document.getElementById('gallery-prev-btn');
+        const nextBtn = document.getElementById('gallery-next-btn');
+
+        const closeAction = () => {
+            previewModal.classList.remove('show');
+            const content = document.getElementById('preview-content');
+            const media = content.querySelector('video, audio');
+            if (media) { media.pause(); media.src = ''; }
+            content.innerHTML = '';
+            galleryItems = [];
+            galleryCurrentIndex = 0;
+        };
+
+        document.getElementById('preview-close-btn').addEventListener('click', closeAction);
+        previewModal.addEventListener('click', (e) => { if (e.target === previewModal) closeAction(); });
+        prevBtn.addEventListener('click', (e) => { e.stopPropagation(); galleryCurrentIndex = (galleryCurrentIndex - 1 + galleryItems.length) % galleryItems.length; showGalleryImage(); });
+        nextBtn.addEventListener('click', (e) => { e.stopPropagation(); galleryCurrentIndex = (galleryCurrentIndex + 1) % galleryItems.length; showGalleryImage(); });
+
+        document.addEventListener('keydown', (e) => {
+            if (!previewModal.classList.contains('show')) return;
+            if (e.key === 'Escape') closeAction();
+            if (galleryItems.length > 1) {
+                if (e.key === 'ArrowLeft') prevBtn.click();
+                else if (e.key === 'ArrowRight') nextBtn.click();
+            }
+        });
+    }
+
+    function showGalleryImage() {
+        if (galleryItems.length === 0) return;
+        const path = galleryItems[galleryCurrentIndex];
+        const content = document.getElementById('preview-content');
+        const title = document.getElementById('preview-title');
+        const counter = document.getElementById('gallery-counter');
+        const img = new Image();
+        img.src = `/preview/${encodeURIComponent(path)}`;
+        img.onload = () => { content.innerHTML = ''; content.appendChild(img); };
+        img.onerror = () => { content.innerHTML = '<p>Não foi possível carregar a imagem.</p>'; };
+        title.textContent = path.split('/').pop();
+        counter.textContent = `${galleryCurrentIndex + 1} / ${galleryItems.length}`;
+    }
+
+    async function previewFile(filePath) {
+        const modal = document.getElementById('preview-modal');
+        const modalContent = modal.querySelector('.modal-content');
+        const content = document.getElementById('preview-content');
+        const title = document.getElementById('preview-title');
+        const prevBtn = document.getElementById('gallery-prev-btn');
+        const nextBtn = document.getElementById('gallery-next-btn');
+        const counter = document.getElementById('gallery-counter');
+
+        modalContent.style.maxWidth = '';
+        modalContent.style.maxHeight = '';
+        const isImage = /\.(jpe?g|png|gif|webp|bmp|svg)$/i.test(filePath);
+
+        if (isImage) {
+            modalContent.style.maxWidth = 'calc(100vw - 8rem)';
+            modalContent.style.maxHeight = 'calc(100vh - 8rem)';
+            galleryItems = Array.from(document.querySelectorAll('.file-item .file-name'))
+                .map(item => item.dataset.path)
+                .filter(path => /\.(jpe?g|png|gif|webp|bmp|svg)$/i.test(path));
+            galleryCurrentIndex = galleryItems.indexOf(filePath);
+            if (galleryCurrentIndex === -1) { galleryItems = [filePath]; galleryCurrentIndex = 0; }
+            prevBtn.style.display = galleryItems.length > 1 ? 'block' : 'none';
+            nextBtn.style.display = galleryItems.length > 1 ? 'block' : 'none';
+            counter.style.display = galleryItems.length > 1 ? 'block' : 'none';
+            modal.classList.add('show');
+            showGalleryImage();
+        } else {
+            prevBtn.style.display = 'none';
+            nextBtn.style.display = 'none';
+            counter.style.display = 'none';
+            title.textContent = filePath.split('/').pop();
+            content.innerHTML = '<p>Carregando...</p>';
+            modal.classList.add('show');
+
+            if (filePath.toLowerCase().endsWith('.zip')) {
+                modalContent.style.maxWidth = '500px';
+                modalContent.style.maxHeight = '80vh';
+                try {
+                    const response = await fetchWithCSRF(`/api/zip_contents/${encodeURIComponent(filePath)}`);
+                    if (!response.ok) throw new Error((await response.json()).error || 'Erro desconhecido.');
+                    const data = await response.json();
+                    let listHtml = '<p>Conteúdo do arquivo ZIP:</p><ul style="list-style: none; padding-left: 1rem; text-align: left; font-size: 0.9rem; max-height: 60vh; overflow-y: auto;">';
+                    data.contents.forEach(item => {
+                        const icon = item.endsWith('/') ? 'ph-folder' : 'ph-file';
+                        listHtml += `<li style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;"><i class="ph ${icon}"></i>${item}</li>`;
+                    });
+                    listHtml += '</ul>';
+                    content.innerHTML = listHtml;
+                } catch (error) {
+                    content.innerHTML = `<p>Erro ao carregar pré-visualização: ${error.message}</p>`;
+                }
+            } else {
+                modalContent.style.maxWidth = 'calc(100vw - 8rem)';
+                modalContent.style.maxHeight = 'calc(100vh - 8rem)';
+                content.innerHTML = `<iframe src="/preview/${encodeURIComponent(filePath)}" style="width: 100%; height: 100%; border: none;"></iframe>`;
+            }
+        }
+    }
+
+    // --- Upload de Arquivos ---
+    function initializeUploadArea() {
+        const uploadArea = document.getElementById('upload-area');
+        const inputs = {
+            'files': document.getElementById('file-input-files'),
+            'folder': document.getElementById('file-input-folder'),
+            'extract_zip': document.getElementById('file-input-extract-zip'),
+            'compress_folder': document.getElementById('file-input-compress-folder')
+        };
+        for (const [mode, input] of Object.entries(inputs)) {
+            input.addEventListener('change', (e) => handleUpload(e.target.files, mode, null, e.target));
+        }
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => uploadArea.addEventListener(eventName, e => { e.preventDefault(); e.stopPropagation(); }));
+        ['dragenter', 'dragover'].forEach(eventName => uploadArea.addEventListener(eventName, () => uploadArea.classList.add('dragover')));
+        ['dragleave', 'drop'].forEach(eventName => uploadArea.addEventListener(eventName, () => uploadArea.classList.remove('dragover')));
+        uploadArea.addEventListener('drop', (e) => handleUpload(e.dataTransfer.files, 'files'));
+    }
+
+    function handleUpload(files, mode, resolution = null, inputElement = null) {
+        if (!files || files.length === 0) return;
+        const formData = new FormData();
+        formData.append('upload_mode', mode);
+        if (resolution) formData.append('conflict_resolution', resolution);
+        if (mode === 'folder' || mode === 'compress_folder') {
+            formData.append('folder_name', files[0].webkitRelativePath.split('/')[0]);
+            for (const file of files) formData.append('file', file, file.webkitRelativePath);
+        } else {
+            for (const file of files) formData.append('file', file);
+        }
+        const xhr = new XMLHttpRequest();
+        const progressBar = document.getElementById('progress-bar');
+        progressBar.style.width = '0%';
+        xhr.open('POST', currentPath ? `/upload/${currentPath}` : '/upload', true);
+        xhr.setRequestHeader('X-CSRF-Token', document.querySelector('meta[name="csrf-token"]').getAttribute('content'));
+        xhr.upload.onprogress = (event) => { if (event.lengthComputable) progressBar.style.width = (event.loaded / event.total) * 100 + '%'; };
+        xhr.onload = () => {
+            setTimeout(() => { progressBar.style.width = '0%'; }, 1000);
+            const response = JSON.parse(xhr.responseText);
+            if (response.status === 'conflict') {
+                showAppModal({
+                    title: 'Conflito Encontrado', type: 'conflict',
+                    body: response.message.replace(/"(.*?)"/g, '<strong>"$1"</strong>'),
+                    buttons: [
+                        { text: 'Cancelar', class: 'btn-secondary', action: () => { if(inputElement) inputElement.value = ''; } },
+                        { text: 'Manter Ambos', class: 'btn-secondary', action: () => handleUpload(files, mode, 'rename', inputElement) },
+                        { text: 'Substituir', class: 'btn-primary', action: () => handleUpload(files, mode, 'overwrite', inputElement) }
+                    ]
+                });
+            } else {
+                showNotification(response.message, response.status);
+                if (response.status === 'success' && inputElement) inputElement.value = '';
+            }
+        };
+        xhr.onerror = () => {
+            progressBar.style.width = '0%';
+            showNotification('Erro de rede durante o upload.', 'danger');
+            if (inputElement) inputElement.value = '';
+        };
+        xhr.send(formData);
+    }
+
+    // --- Lógica Principal de Arquivos ---
+    async function fetchFiles(path = '') {
+        if (isFetching) return;
+        isFetching = true;
+        clearSelection();
+        const spinner = document.getElementById('loading-spinner');
+        isSearching = false;
+        document.getElementById('search-input').value = '';
+        try {
+            spinner.style.display = 'flex';
+            const response = await fetchWithCSRF(`/api/files/${path}`);
+            if (!response.ok) throw new Error('Falha ao carregar arquivos');
+            const data = await response.json();
+            currentPath = data.current_path;
+            document.getElementById('username-display').textContent = data.username;
+            await renderFileList(data.items);
+            renderBreadcrumb(data.breadcrumb);
+            checkAdminStatus();
+        } catch (error) {
+            showNotification(error.message, 'danger');
+        } finally {
+            spinner.style.display = 'none';
+            isFetching = false;
+        }
+    }
+
+    async function renderFileList(items, isSearchResult = false) {
+        const listElement = document.getElementById('file-list');
+        if (items.length === 0) {
+            const message = isSearchResult ? 'Nenhum resultado encontrado.' : 'Esta pasta está vazia.';
+            listElement.innerHTML = `<div class="empty-state"><i class="ph-fill ph-cloud-slash"></i><p>${message}</p></div>`;
+            return;
+        }
+        listElement.innerHTML = '';
+        const previewChecks = items.map(item => checkPreviewSupport(isSearchResult ? item.path : (currentPath ? `${currentPath}/${item.name}` : item.name)));
+        const previewSupport = await Promise.all(previewChecks);
+        items.forEach((item, index) => {
+            const itemPath = isSearchResult ? item.path : (currentPath ? `${currentPath}/${item.name}` : item.name);
+            const li = document.createElement('li');
+            li.className = 'file-item';
+            li.draggable = true;
+            li.dataset.path = itemPath;
+            li.dataset.isDir = item.is_dir;
+            const iconClass = item.is_dir ? 'ph-fill ph-folder' : 'ph-fill ph-file-text';
+            const canPreview = !item.is_dir && previewSupport[index];
+            li.innerHTML = `
+                <input type="checkbox" class="file-checkbox" data-path="${itemPath}">
+                <i class="file-icon ${iconClass}"></i>
+                <div class="file-details">
+                    <a href="#" class="file-name" data-is-dir="${item.is_dir}" data-path="${itemPath}">${item.name}</a>
+                    ${isSearchResult ? `<span class="file-path-search-result" style="font-size: 0.8rem; color: var(--text-muted-color);">${item.path}</span>` : ''}
+                </div>
+                <div class="file-actions">
+                    ${canPreview ? `<button class="file-action-btn preview-btn" data-path="${itemPath}" title="Pré-visualizar"><i class="ph-fill ph-eye"></i></button>` : ''}
+                    <a href="/download/${encodeURIComponent(itemPath)}" class="file-action-btn download-btn" data-path="${itemPath}" title="Baixar"><i class="ph-fill ph-download-simple"></i></a>
+                    <button class="file-action-btn rename-btn" data-path="${itemPath}" title="Renomear"><i class="ph-fill ph-pencil-simple"></i></button>
+                    ${item.name.toLowerCase().endsWith('.zip') ? `<button class="file-action-btn extract-zip-btn" data-path="${itemPath}" title="Descompactar ZIP"><i class="ph-fill ph-file-zip"></i></button>` : ''}
+                    ${!item.name.toLowerCase().endsWith('.zip') ? `<button class="file-action-btn compress-btn" data-path="${itemPath}" title="Compactar"><i class="ph-fill ph-package"></i></button>` : ''}
+                    <button class="file-action-btn delete-btn" data-path="${itemPath}" title="Apagar"><i class="ph-fill ph-trash"></i></button>
+                </div>`;
+            listElement.appendChild(li);
+        });
+        attachFileEventListeners();
+    }
+
+    function renderBreadcrumb(crumbs, searchQuery = null) {
+        const breadcrumbElement = document.getElementById('breadcrumb');
+        const browserTitle = document.getElementById('browser-title');
+        breadcrumbElement.innerHTML = '';
+        if (searchQuery) {
+            browserTitle.textContent = 'Resultados da Pesquisa';
+            breadcrumbElement.innerHTML = `<span>Pesquisando por "<strong>${searchQuery}</strong>"</span>`;
+            const clearLink = document.createElement('a');
+            clearLink.href = '#';
+            clearLink.textContent = 'Limpar';
+            clearLink.style.marginLeft = '1rem';
+            clearLink.onclick = (e) => { e.preventDefault(); fetchFiles(currentPath); };
+            breadcrumbElement.appendChild(clearLink);
+        } else {
+            browserTitle.textContent = 'Meus Arquivos';
+            if (!crumbs) return;
+            crumbs.forEach((crumb, index) => {
+                if (index === crumbs.length - 1) {
+                    breadcrumbElement.insertAdjacentHTML('beforeend', `<span>${crumb.name}</span>`);
+                } else {
+                    breadcrumbElement.insertAdjacentHTML('beforeend', `<a href="#" data-path="${crumb.path}">${crumb.name}</a><span>/</span>`);
+                }
+            });
+        }
+        attachBreadcrumbListeners();
+    }
+
+    function attachFileEventListeners() {
+        document.querySelectorAll('.file-list .file-checkbox').forEach(checkbox => {
+            checkbox.addEventListener('change', (e) => {
+                const path = e.target.dataset.path;
+                const itemElement = e.target.closest('.file-item');
+                if (e.target.checked) {
+                    selectedItems.add(path);
+                    itemElement.classList.add('selected');
+                } else {
+                    selectedItems.delete(path);
+                    itemElement.classList.remove('selected');
+                }
+                updateBatchActionBar();
+            });
+        });
+        document.querySelectorAll('.file-name').forEach(link => {
+            link.addEventListener('click', (e) => { e.preventDefault(); if (link.dataset.isDir === 'true') fetchFiles(link.dataset.path); });
+        });
+        document.querySelectorAll('.preview-btn').forEach(btn => btn.addEventListener('click', () => previewFile(btn.dataset.path)));
+        document.querySelectorAll('.download-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                window.location.href = btn.href;
+                const isDir = btn.closest('.file-item').dataset.isDir === 'true';
+                const itemType = isDir ? 'a pasta' : 'o arquivo';
+                const itemName = btn.dataset.path.split('/').pop();
+                setTimeout(() => {
+                    showAppModal({
+                        title: 'Download Iniciado', body: `O que fazer com ${itemType} <strong>${itemName}</strong> no servidor?`,
+                        buttons: [
+                            { text: 'Manter no Servidor', class: 'btn-primary', action: () => {} },
+                            { text: `Excluir ${itemType}`, class: 'btn-danger', action: () => deleteItem(btn.dataset.path) }
+                        ]
+                    });
+                }, 1500);
+            });
+        });
+        document.querySelectorAll('.compress-btn').forEach(btn => btn.addEventListener('click', () => compressItem(btn.dataset.path)));
+        document.querySelectorAll('.extract-zip-btn').forEach(btn => btn.addEventListener('click', () => extractZip(btn.dataset.path)));
+        document.querySelectorAll('.delete-btn').forEach(btn => btn.addEventListener('click', () => {
+            const path = btn.dataset.path;
+            showAppModal({
+                title: 'Confirmar Exclusão', body: `Tem certeza que deseja excluir "<strong>${path.split('/').pop()}</strong>"?`,
+                buttons: [ { text: 'Cancelar', class: 'btn-secondary', action: () => {} }, { text: 'Excluir', class: 'btn-danger', action: () => deleteItem(path) } ]
+            });
+        }));
+        document.querySelectorAll('.rename-btn').forEach(btn => btn.addEventListener('click', () => {
+            const path = btn.dataset.path;
+            const currentName = path.split('/').pop();
+            showAppModal({
+                title: 'Renomear Item', body: `Digite o novo nome para "<strong>${currentName}</strong>":`,
+                input: { placeholder: 'Novo nome', value: currentName },
+                buttons: [
+                    { text: 'Cancelar', class: 'btn-secondary', action: () => {} },
+                    { text: 'Renomear', class: 'btn-primary', action: (newName) => { if (newName && newName.trim() && newName.trim() !== currentName) renameItem(path, newName.trim()); } }
+                ]
+            });
+        }));
+        initializeFileDragAndDrop();
+    }
+
+    function attachBreadcrumbListeners() {
+        document.querySelectorAll('.breadcrumb a').forEach(link => {
+            link.addEventListener('click', (e) => { e.preventDefault(); fetchFiles(link.dataset.path); });
+            link.addEventListener('dragover', (e) => { e.preventDefault(); link.classList.add('drop-target'); });
+            link.addEventListener('dragleave', () => link.classList.remove('drop-target'));
+            link.addEventListener('drop', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                link.classList.remove('drop-target');
+                if (selectedItems.size > 0) batchMove(link.dataset.path);
+            });
+        });
+    }
+
+    function initializeFileDragAndDrop() {
+        document.querySelectorAll('.file-item').forEach(item => {
+            item.addEventListener('dragstart', (e) => {
+                const path = item.dataset.path;
+                if (!selectedItems.has(path)) {
+                    clearSelection();
+                    const checkbox = item.querySelector('.file-checkbox');
+                    checkbox.checked = true;
+                    checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                document.querySelectorAll('.file-item.selected').forEach(el => el.classList.add('dragging'));
+                e.dataTransfer.setData('text/plain', `Moving ${selectedItems.size} items`);
+                e.dataTransfer.effectAllowed = 'move';
+            });
+            item.addEventListener('dragend', () => document.querySelectorAll('.file-item.dragging').forEach(el => el.classList.remove('dragging')));
+            item.addEventListener('dragover', (e) => {
+                if (item.dataset.isDir === 'true') {
+                    e.preventDefault();
+                    if (![...selectedItems].some(sourcePath => item.dataset.path === sourcePath)) {
+                        item.classList.add('drop-target');
+                    }
+                }
+            });
+            item.addEventListener('dragleave', () => item.classList.remove('drop-target'));
+            item.addEventListener('drop', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                item.classList.remove('drop-target');
+                if (item.dataset.isDir === 'true' && selectedItems.size > 0) batchMove(item.dataset.path);
+            });
+        });
+    }
+
+    // --- Ações em Lote ---
+    function initializeBatchActions() {
+        document.getElementById('batch-delete-btn').addEventListener('click', () => {
+            if (selectedItems.size === 0) return;
+            showAppModal({
+                title: 'Confirmar Exclusão em Lote', body: `Tem certeza que deseja apagar os <strong>${selectedItems.size}</strong> itens selecionados? Esta ação não pode ser desfeita.`,
+                buttons: [ { text: 'Cancelar', class: 'btn-secondary', action: () => {} }, { text: 'Excluir Itens', class: 'btn-danger', action: () => batchDelete() } ]
+            });
+        });
+        document.getElementById('batch-download-btn').addEventListener('click', () => { if (selectedItems.size > 0) batchDownload(); });
+    }
+
+    function updateBatchActionBar() {
+        const batchActionBar = document.getElementById('batch-actions-bar');
+        const selectionCount = document.getElementById('selection-count');
+        const selectAllCheckbox = document.getElementById('select-all-checkbox');
+        const totalItems = document.querySelectorAll('.file-list .file-item').length;
+        if (selectedItems.size > 0) {
+            selectionCount.textContent = `${selectedItems.size} item(s) selecionado(s)`;
+            batchActionBar.classList.add('show');
+        } else {
+            batchActionBar.classList.remove('show');
+        }
+        if (totalItems > 0 && selectedItems.size === totalItems) {
+            selectAllCheckbox.checked = true;
+            selectAllCheckbox.indeterminate = false;
+        } else if (selectedItems.size > 0) {
+            selectAllCheckbox.checked = false;
+            selectAllCheckbox.indeterminate = true;
+        } else {
+            selectAllCheckbox.checked = false;
+            selectAllCheckbox.indeterminate = false;
+        }
+    }
+
+    async function batchDelete() {
+        try {
+            const response = await fetchWithCSRF('/api/batch/delete', { method: 'POST', body: JSON.stringify({ paths: Array.from(selectedItems) }) });
+            const result = await response.json();
+            showNotification(result.message, result.status);
+            if (result.status !== 'error') {
+                // Atualiza a visualização. A seleção é limpa por performSearch() ou fetchFiles().
+                if (isSearching) {
+                    performSearch();
+                } else {
+                    fetchFiles(currentPath);
+                }
+            }
+        } catch (error) {
+            showNotification('Erro de comunicação ao apagar em lote.', 'danger');
+            clearSelection();
+        }
+    }
+
+    function batchDownload() {
+        const form = document.getElementById('batch-download-form');
+        form.innerHTML = '';
+        form.insertAdjacentHTML('beforeend', `<input type="hidden" name="csrf_token" value="${document.querySelector('meta[name="csrf-token"]').getAttribute('content')}">`);
+        selectedItems.forEach(path => form.insertAdjacentHTML('beforeend', `<input type="hidden" name="paths" value="${path}">`));
+        form.submit();
+        setTimeout(() => {
+            showAppModal({
+                title: 'Download em Lote Iniciado', body: `O que fazer com os <strong>${selectedItems.size}</strong> itens selecionados no servidor?`,
+                buttons: [ { text: 'Manter no Servidor', class: 'btn-primary', action: () => clearSelection() }, { text: 'Excluir Itens', class: 'btn-danger', action: () => batchDelete() } ]
+            });
+        }, 1500);
+    }
+
+    async function batchMove(targetPath, resolution = null) {
+        if (selectedItems.size === 0) return;
+        for (const sourcePath of selectedItems) {
+            if (targetPath === sourcePath || targetPath.startsWith(sourcePath + '/')) {
+                showNotification('Não é possível mover uma pasta para dentro dela mesma.', 'danger');
+                return;
+            }
+        }
+        try {
+            const response = await fetchWithCSRF('/api/batch/move', {
+                method: 'POST',
+                body: JSON.stringify({ paths: Array.from(selectedItems), target_path: targetPath, conflict_resolution: resolution })
+            });
+            const result = await response.json();
+            if (result.status === 'conflict') {
+                showAppModal({
+                    title: 'Conflito ao Mover', type: 'conflict', body: result.message.replace(/"(.*?)"/g, '<strong>"$1"</strong>'),
+                    buttons: [
+                        { text: 'Cancelar', class: 'btn-secondary', action: () => clearSelection() },
+                        { text: 'Manter Ambos', class: 'btn-secondary', action: () => batchMove(targetPath, 'rename') },
+                        { text: 'Substituir', class: 'btn-primary', action: () => batchMove(targetPath, 'overwrite') }
+                    ]
+                });
+            } else {
+                showNotification(result.message, result.status);
+                if (isSearching) performSearch();
+                clearSelection();
+            }
+        } catch (error) {
+            showNotification('Erro de comunicação ao mover em lote.', 'danger');
+            clearSelection();
+        }
+    }
+
+    // --- Funções de API (Item Único) ---
+    async function compressItem(path, resolution = null) {
+        try {
+            const response = await fetchWithCSRF(`/compress/${encodeURIComponent(path)}`, { method: 'POST', body: JSON.stringify({ conflict_resolution: resolution }) });
+            const result = await response.json();
+            if (result.status === 'conflict') {
+                showAppModal({
+                    title: 'Arquivo Existente', type: 'conflict', body: result.message.replace(/"(.*?)"/g, '<strong>"$1"</strong>'),
+                    buttons: [
+                        { text: 'Cancelar', class: 'btn-secondary', action: () => {} },
+                        { text: 'Manter Ambos', class: 'btn-secondary', action: () => compressItem(path, 'rename') },
+                        { text: 'Substituir', class: 'btn-primary', action: () => compressItem(path, 'overwrite') }
+                    ]
+                });
+            } else {
+                showNotification(result.message, result.status);
+                if (isSearching) performSearch();
+            }
+        } catch (error) { showNotification('Erro de comunicação ao compactar: ' + error.message, 'danger'); }
+    }
+
+    async function extractZip(zipPath, resolution = null) {
+        try {
+            const response = await fetchWithCSRF(`/extract_zip/${encodeURIComponent(zipPath)}`, { method: 'POST', body: JSON.stringify({ conflict_resolution: resolution }) });
+            const result = await response.json();
+            if (result.status === 'conflict') {
+                showAppModal({
+                    title: 'Pasta Existente', type: 'conflict', body: result.message.replace(/"(.*?)"/g, '<strong>"$1"</strong>'),
+                    buttons: [
+                        { text: 'Cancelar', class: 'btn-secondary', action: () => {} },
+                        { text: 'Manter Ambos', class: 'btn-secondary', action: () => extractZip(zipPath, 'rename') },
+                        { text: 'Substituir', class: 'btn-primary', action: () => extractZip(zipPath, 'overwrite') }
+                    ]
+                });
+            } else {
+                showNotification(result.message, result.status);
+               if (isSearching) performSearch();
+            }
+        } catch (error) { showNotification('Erro de comunicação ao descompactar: ' + error.message, 'danger'); }
+    }
+
+    function createFolder(folderName) {
+        const formData = new FormData();
+        formData.append('folder_name', folderName);
+        const url = currentPath ? `/create_folder/${currentPath}` : '/create_folder';
+        fetchWithCSRF(url, { method: 'POST', body: formData })
+            .then(res => res.json())
+            .then(data => {
+                showNotification(data.message, data.status);
+                if (data.status !== 'success') {
+                    showAppModal({ title: 'Erro ao Criar Pasta', body: data.message, buttons: [{ text: 'OK', class: 'btn-primary', action: () => {} }] });
+                } else if (isSearching) {
+                    performSearch();
+                }
+            })
+            .catch(err => showNotification('Erro de comunicação: ' + err.message, 'danger'));
+    }
+
+    function deleteItem(path) {
+        fetchWithCSRF(`/delete/${encodeURIComponent(path)}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                showNotification(data.message, data.status);
+                if (data.status === 'success') {
+                    // Se estiver em uma busca, refaz a busca. Senão, atualiza a pasta atual.
+                    // Isso garante que a UI atualize de forma imediata para o usuário que fez a ação.
+                    if (isSearching) {
+                        performSearch();
+                    } else {
+                        fetchFiles(currentPath);
+                    }
+                }
+            })
+            .catch(err => showNotification('Erro de comunicação: ' + err.message, 'danger'));
+    }
+
+    function renameItem(oldPath, newName) {
+        const formData = new FormData();
+        formData.append('new_name', newName);
+        fetchWithCSRF(`/rename/${encodeURIComponent(oldPath)}`, { method: 'POST', body: formData })
+            .then(res => res.json())
+            .then(data => {
+                showNotification(data.message, data.status);
+                if (data.status === 'success' && isSearching) performSearch();
+            })
+            .catch(err => showNotification('Erro de comunicação: ' + err.message, 'danger'));
+    }
+
+    // --- Pesquisa ---
+    function initializeSearch() {
+        const searchInput = document.getElementById('search-input');
+        const searchBtn = document.getElementById('search-btn');
+        searchBtn.addEventListener('click', performSearch);
+        searchInput.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') performSearch();
+            if (e.key === 'Escape') { searchInput.value = ''; if (isSearching) fetchFiles(currentPath); }
+        });
+    }
+
+    async function performSearch() {
+        const searchInput = document.getElementById('search-input');
+        const query = searchInput.value.trim();
+        if (!query) { 
+            if (isSearching) fetchFiles(currentPath); // Reseta para a visualização de pasta
+            return; 
+        }
+
+        // Limpa a seleção anterior antes de mostrar os novos resultados da busca
+        clearSelection();
+        isSearching = true;
+        const spinner = document.getElementById('loading-spinner');
+        spinner.style.display = 'flex';
+        try {
+            const response = await fetchWithCSRF(`/api/search?q=${encodeURIComponent(query)}`);
+            if (!response.ok) throw new Error('Falha na pesquisa');
+            const data = await response.json();
+            await renderFileList(data.items, true);
+            renderBreadcrumb(null, data.query);
+        } catch (error) {
+            showNotification(error.message, 'danger');
+        } finally {
+            spinner.style.display = 'none';
+        }
+    }
+
+    // --- Seleção e Tema ---
+    function initializeSelectAll() {
+        const selectAllCheckbox = document.getElementById('select-all-checkbox');
+        selectAllCheckbox.addEventListener('change', (e) => {
+            const isChecked = e.target.checked;
+            document.querySelectorAll('.file-list .file-item .file-checkbox').forEach(checkbox => {
+                if (checkbox.checked !== isChecked) {
+                    checkbox.checked = isChecked;
+                    checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+            updateBatchActionBar();
+        });
+    }
+
+    function initializeThemeToggle() {
+        const themeToggleBtn = document.getElementById('theme-toggle-btn');
+        const body = document.body;
+        const icon = themeToggleBtn.querySelector('i');
+        const applyTheme = (theme) => {
+            if (theme === 'light') {
+                body.classList.add('light-theme');
+                icon.className = 'ph-fill ph-moon';
+                themeToggleBtn.title = 'Mudar para Tema Escuro';
+            } else {
+                body.classList.remove('light-theme');
+                icon.className = 'ph-fill ph-sun';
+                themeToggleBtn.title = 'Mudar para Tema Claro';
+            }
+        };
+        const savedTheme = localStorage.getItem('dropzone-theme') || 'dark';
+        applyTheme(savedTheme);
+        themeToggleBtn.addEventListener('click', () => {
+            const newTheme = body.classList.contains('light-theme') ? 'dark' : 'light';
+            localStorage.setItem('dropzone-theme', newTheme);
+            applyTheme(newTheme);
+        });
+    }
+
+    // --- Funções Auxiliares ---
+    async function fetchWithCSRF(url, options = {}) {
+        if (!options.headers) options.headers = {};
+        options.headers['X-CSRF-Token'] = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+        if (options.body && !(options.body instanceof FormData) && !options.headers['Content-Type']) {
+            options.headers['Content-Type'] = 'application/json';
+        }
+        return fetch(url, options);
+    }
+
+    async function checkPreviewSupport(filePath) {
+        try {
+            const response = await fetchWithCSRF(`/api/can_preview/${encodeURIComponent(filePath)}`);
+            const data = await response.json();
+            return data.can_preview;
+        } catch { return false; }
+    }
+
+    function checkAdminStatus() {
+        const username = document.getElementById('username-display').textContent;
+        document.getElementById('admin-btn').style.display = (username === 'admin') ? 'flex' : 'none';
+    }
+
+    function clearSelection() {
+        document.querySelectorAll('.file-checkbox:checked').forEach(cb => cb.checked = false);
+        document.querySelectorAll('.file-item.selected').forEach(el => el.classList.remove('selected'));
+        selectedItems.clear();
+        updateBatchActionBar();
+    }
+
+    function showNotification(message, type = 'success') {
+        const container = document.getElementById('notification-container');
+       const notification = document.createElement('div');
+       notification.className = `notification ${type}`;
+       notification.textContent = message;
+       container.appendChild(notification);
+       setTimeout(() => notification.classList.add('show'), 10);
+       setTimeout(() => {
+           notification.classList.remove('show');
+           setTimeout(() => notification.remove(), 400);
+       }, 4000);
+   }
+
+    // =======================================================================
+    // FIM DO SCRIPT CORRIGIDO E UNIFICADO
+    // =================================e=======================================
+</script>
+</body>
+</html>

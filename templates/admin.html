@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel do Admin - DropZone</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+<body>
+    <!-- Container para notificações flutuantes -->
+
+    <!-- HTML invisível para o modal de confirmação -->
+    <div id="custom-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2 id="modal-title" class="modal-header"></h2>
+            <p id="modal-body" class="modal-body"></p>
+            <div class="modal-footer">
+                <button id="modal-cancel-btn" class="btn btn-secondary">Cancelar</button>
+                <button id="modal-confirm-btn" class="btn btn-danger">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="admin-container">
+        <div class="admin-card">
+            <div class="admin-header">
+                <i class="ph-fill ph-shield-check icon"></i>
+                <h1>Painel do Administrador</h1>
+                <p>Gerencie usuários e configurações do sistema.</p>
+            </div>
+
+            <!-- Gerenciamento de Usuários -->
+            <div class="form-section">
+                <h2>Gerenciar Usuário Existente</h2>
+                {% if users %}
+                <form id="manage-user-form" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="form-group">
+                        <label for="user_id">Selecione o Usuário</label>
+                        <select id="user_id" name="user_id">
+                            {% for user in users %}
+                                <option value="{{ user.id }}">{{ user.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="new_password">Nova Senha (opcional)</label>
+                        <input type="password" id="new_password" name="new_password"
+                               placeholder="Deixe em branco para não alterar">
+                    </div>
+                    <div class="form-group">
+                        <label for="master_password">Senha Mestra (obrigatória para qualquer ação)</label>
+                        <input type="password" id="master_password" name="master_password" required>
+                    </div>
+                    <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                        <button type="button" id="change-password-btn" class="btn btn-primary" style="flex-grow: 1;">Alterar
+                            Senha</button>
+                        <button type="button" id="delete-user-btn" class="btn btn-danger" style="flex-grow: 1;">Excluir
+                            Usuário</button>
+                    </div>
+                </form>
+                {% else %}
+                <p style="color: var(--text-muted-color); margin-top: 1rem;">Não há outros usuários para gerenciar.</p>
+                {% endif %}
+            </div>
+
+            <!-- Criar Novo Usuário -->
+            <div class="form-section" style="margin-top: 2rem; border-top: 1px solid var(--border-color); padding-top: 2rem;">
+                <h2>Criar Novo Usuário</h2>
+                <form id="create-user-form" action="{{ url_for('create_user') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="form-group">
+                        <label for="username">Nome de Usuário</label>
+                        <input type="text" id="username" name="username" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="password">Senha (mínimo 4 caracteres)</label>
+                        <input type="password" id="password" name="password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Criar Usuário</button>
+                </form>
+            </div>
+
+            <!-- Modo Festa -->
+            <div class="form-section" style="margin-top: 2rem; border-top: 1px solid var(--border-color); padding-top: 2rem;">
+                <h2>Modo Festa</h2>
+                <p>Status atual: <strong>{{ "ATIVADO" if party_mode_status else "DESATIVADO" }}</strong></p>
+                <form action="{{ url_for('toggle_party_mode') }}" method="post" style="margin-top: 1rem;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn {{ 'btn-danger' if party_mode_status else 'btn-primary' }}">
+                        {{ "Desativar" if party_mode_status else "Ativar" }} Modo Festa
+                    </button>
+                </form>
+                {% if party_mode_status %}
+                <button type="button" id="party-qr-btn" class="btn btn-secondary" style="margin-top: 1rem; width: 100%;">
+                    Ver QR Code da Festa
+                </button>
+                {% endif %}
+            </div>
+            <div style="text-align: center; margin-top: 2rem;">
+                <a href="{{ url_for('index') }}" class="btn btn-secondary">Voltar para Meus Arquivos</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+document.addEventListener('DOMContentLoaded', () => {
+    // --- Elementos do DOM ---
+    const manageForm = document.getElementById('manage-user-form');
+    const createForm = document.getElementById('create-user-form');
+    const userSelect = document.getElementById('user_id');
+    const changePasswordBtn = document.getElementById('change-password-btn');
+    const deleteUserBtn = document.getElementById('delete-user-btn');
+
+    // --- Lógica do Modal Customizado ---
+    const modal = document.getElementById('custom-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalBody = document.getElementById('modal-body');
+    const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+    const modalCancelBtn = document.getElementById('modal-cancel-btn');
+    let confirmAction = () => {};
+
+    function showModal(config) {
+        modalTitle.textContent = config.title;
+        modalBody.innerHTML = config.body; // Correção: Usar innerHTML para renderizar a tag da imagem
+        confirmAction = config.onConfirm || (() => {});
+
+        modalConfirmBtn.textContent = config.confirmText || 'Confirmar';
+        modalConfirmBtn.className = 'btn btn-danger'; // Padrão para confirmações de exclusão
+
+        if (config.type === 'success') {
+            modalTitle.style.color = 'var(--success-color)';
+        } else {
+            modalTitle.style.color = 'var(--primary-color)'; // Reseta para a cor padrão
+        }
+
+        if (config.isAlert) {
+            modalCancelBtn.style.display = 'none';
+            modalConfirmBtn.textContent = 'OK';
+            modalConfirmBtn.className = 'btn btn-primary'; // Botão de OK deve ser primário
+        } else {
+            modalCancelBtn.style.display = 'inline-flex';
+        }
+
+        modal.classList.add('show');
+    }
+
+    function hideModal() {
+        modal.classList.remove('show');
+    }
+
+    modalConfirmBtn.addEventListener('click', () => {
+        confirmAction();
+        hideModal();
+    });
+    modalCancelBtn.addEventListener('click', hideModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) hideModal(); });
+    // --- Fim da Lógica do Modal ---
+
+    // --- Event Listeners dos Botões ---
+
+    // Validação para o formulário de criação de usuário
+    createForm.addEventListener('submit', (e) => {
+        const password = createForm.querySelector('#password').value;
+        if (password.length < 4) {
+            e.preventDefault(); // Impede o envio
+            showModal({
+                title: 'Senha Inválida',
+                body: 'A senha para o novo usuário deve ter no mínimo 4 caracteres.',
+                isAlert: true
+            });
+        }
+    });
+
+    // Botão de Alterar Senha
+    if (changePasswordBtn) {
+        changePasswordBtn.addEventListener('click', () => {
+            if (!userSelect.value) {
+                showModal({ title: 'Ação Inválida', body: 'Por favor, selecione um usuário para gerenciar.', isAlert: true });
+                return;
+            }
+            const newPasswordInput = document.getElementById('new_password');
+            const masterPasswordInput = document.getElementById('master_password');
+
+            if (!newPasswordInput.value.trim()) {
+                showModal({ title: 'Ação Inválida', body: 'Por favor, digite uma nova senha para poder alterar.', isAlert: true });
+                return;
+            }
+            if (newPasswordInput.value.length < 4) {
+                showModal({ title: 'Senha Inválida', body: 'A nova senha deve ter no mínimo 4 caracteres.', isAlert: true });
+                return;
+            }
+            if (!masterPasswordInput.value) {
+                showModal({ title: 'Senha Mestra Necessária', body: 'A senha mestra é obrigatória para alterar a senha de um usuário.', isAlert: true });
+                return;
+            }
+
+            manageForm.action = "{{ url_for('change_password') }}";
+            manageForm.submit();
+        });
+    }
+
+    // Botão de Excluir Usuário
+    if (deleteUserBtn) {
+        deleteUserBtn.addEventListener('click', () => {
+            if (!userSelect.value) {
+                showModal({ title: 'Ação Inválida', body: 'Por favor, selecione um usuário para excluir.', isAlert: true });
+                return;
+            }
+            const masterPasswordInput = document.getElementById('master_password');
+            if (!masterPasswordInput.value) {
+                showModal({ title: 'Senha Mestra Necessária', body: 'A senha mestra é obrigatória para excluir um usuário.', isAlert: true });
+                return;
+            }
+
+            const username = userSelect.options[userSelect.selectedIndex].text;
+            showModal({
+                title: `Excluir Usuário`,
+                body: `Você tem certeza que deseja excluir "${username}"? TODOS os seus arquivos serão apagados permanentemente. Esta ação não pode ser desfeita.`,
+                confirmText: 'Excluir',
+                onConfirm: () => {
+                    manageForm.action = "{{ url_for('delete_user') }}";
+                    manageForm.submit();
+                }
+            });
+        });
+    }
+
+    // Botão do QR Code da Festa
+    const partyQrBtn = document.getElementById('party-qr-btn');
+    if (partyQrBtn) {
+        partyQrBtn.addEventListener('click', () => {
+            showModal({
+                title: 'Acesso ao Modo Festa',
+                body: `
+                    <p>Escaneie para permitir que convidados enviem arquivos para a pasta compartilhada.</p>
+                    <img src="/qr_image/party?t=${new Date().getTime()}" alt="QR Code da Festa" style="max-width: 100%; border-radius: 8px; margin-top: 1rem; border: 3px solid var(--primary-color); padding: 10px; background: white;">
+                `,
+                isAlert: true
+            });
+        });
+    }
+
+    // Exibe modais de sucesso ou erro vindos do backend
+    {% if error %}
+    showModal({
+        title: 'Erro',
+        body: '{{ error }}',
+        isAlert: true
+    });
+    {% elif success %}
+    showModal({
+        title: 'Sucesso',
+        body: '{{ success }}',
+        isAlert: true,
+        type: 'success'
+    });
+    {% endif %}
+});
+    </script>
+</body>
+</html>

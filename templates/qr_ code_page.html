@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - DropZone</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
+</head>
+<body>
+    <div class="qr-container">
+        <div class="qr-card">
+            <h1>{{ title }}</h1>
+            <p>{{ description }}</p>
+            <img src="{{ qr_code_url }}" alt="QR Code">
+        </div>
+    </div>
+</body>
+</html>
